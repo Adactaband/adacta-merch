@@ -175,17 +175,11 @@ export function buildLabelsHtml(orders, { t }) {
   const labels = orders.map(o => {
     const name = norm(o.customer_name || [o.first_name, o.last_name].filter(Boolean).join(' ')) || '—';
     const pk = formatPacketa(o.tracking_number);
+    const phone = norm(o.phone);
     return `<section class="label">
-      <div class="top"><span>ADACTA merch</span><span>${esc(t('pk.lbl.order', { no: o.order_no ?? '—' }))}</span></div>
-      <div class="block">
-        <div class="cap">${esc(t('pk.lbl.name'))}</div>
-        <div class="name" style="font-size:${fit(name, 300, 46, 0.62)}pt">${esc(name)}</div>
-      </div>
-      <div class="block">
-        <div class="cap">${esc(t('pk.lbl.packeta'))}</div>
-        ${pk ? `<div class="pk" style="font-size:${fit(pk, 260, 44, 0.62)}pt">${esc(pk)}</div>` : '<div class="pk empty">Z ___ ____ ___</div>'}
-      </div>
-      ${o.pickup_point ? `<div class="foot">${esc(t('pk.lbl.pickup'))}: ${esc(norm(o.pickup_point))}</div>` : '<div class="foot"></div>'}
+      <div class="name" style="font-size:${fit(name, 300, 46, 0.62)}pt">${esc(name)}</div>
+      <div class="phone">${phone ? esc(phone) : '&nbsp;'}</div>
+      ${pk ? `<div class="pk" style="font-size:${fit(pk, 260, 44, 0.62)}pt">${esc(pk)}</div>` : '<div class="pk empty">Z ___ ____ ___</div>'}
     </section>`;
   }).join('');
   const nos = orders.map(o => o.order_no).filter(n => n != null);
@@ -195,17 +189,14 @@ export function buildLabelsHtml(orders, { t }) {
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body { font-family: "DejaVu Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #000; }
-    .label { width: 128mm; height: 189mm; display: flex; flex-direction: column; justify-content: space-between;
+    .label { width: 128mm; height: 189mm; display: flex; flex-direction: column; justify-content: space-evenly;
              border: 1.5pt solid #000; border-radius: 4mm; padding: 8mm; break-after: page; overflow: hidden; }
     .label:last-child { break-after: auto; }
-    .top { display: flex; justify-content: space-between; font-size: 11pt; font-weight: 700; letter-spacing: .04em;
-           border-bottom: 1pt solid #000; padding-bottom: 3mm; }
-    .cap { font-size: 10pt; text-transform: uppercase; letter-spacing: .08em; color: #444; margin-bottom: 2mm; }
     .name { font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
     .pk { font-family: "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace; font-weight: 800; line-height: 1.1;
           border: 2pt solid #000; border-radius: 2mm; padding: 3mm 4mm; white-space: nowrap; }
     .pk.empty { color: #999; font-size: 30pt; }
-    .foot { font-size: 10pt; color: #333; min-height: 1em; }
+    .phone { font-size: 24pt; font-weight: 700; font-family: "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace; }
     @media screen { body { background: #ddd; padding: 12px; }
       .label { background: #fff; margin: 0 auto 12px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
       .bar { text-align: center; font: 14px system-ui; margin-bottom: 12px; } }
