@@ -306,3 +306,10 @@ dialog.lightbox::backdrop { background: rgba(0,0,0,.8); }
 .lightbox figure img { width: min(640px, calc(100vw - 48px)); height: auto; aspect-ratio: auto; }
 
 .ops pre.ship-help { white-space: pre-wrap; margin: 6px 0 0; font: inherit; font-size: 12px; color: var(--muted); }
+
+/* Packeta : barre d'outils et saisie des numéros */
+.toolbar.packeta-bar { margin-top: -4px; }
+.pk-dlg .pk-list { max-height: 60vh; overflow: auto; }
+.pk-dlg table { width: 100%; border-collapse: collapse; }
+.pk-dlg th, .pk-dlg td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.pk-dlg .pk-in { width: 100%; min-width: 150px; }

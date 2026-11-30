@@ -1,6 +1,7 @@
 import { db, DEMO, computeView, effectiveCarrier } from './db.js';
 import { t, getLang, setLang, locale, LANGS } from './i18n.js';
 import { buildPdfHtml } from './pdf-export.js';
+import { packetaRows, buildXlsx, buildLabelsHtml, formatPacketa } from './packeta.js';
 
 // ---------------------------------------------------------------------
 // Constantes et utilitaires
@@ -241,6 +242,12 @@ async function pageOrders() {
       <button id="export-pdf" class="ghost" title="${t('pdf.btn_help')}">${t('pdf.btn')}</button>
       <button id="export" class="ghost">${t('list.export')}</button>
     </div>
+    <div class="toolbar packeta-bar">
+      <span class="small muted">${t('pk.bar')}</span>
+      <button id="pk-numbers" class="ghost" title="${t('pk.btn_help')}">${t('pk.numbers')}</button>
+      <button id="pk-xlsx" class="ghost" title="${t('pk.btn_help')}">${t('pk.xlsx')}</button>
+      <button id="pk-labels" class="ghost" title="${t('pk.btn_help')}">${t('pk.labels')}</button>
+    </div>
     <div class="toolbar filters">
       <label class="f-date">${t('flt.from')} <input id="f-from" type="date" value="${esc(state.filter.from)}"></label>
       <label class="f-date">${t('flt.to')} <input id="f-to" type="date" value="${esc(state.filter.to)}"></label>
@@ -261,6 +268,9 @@ async function pageOrders() {
       <button id="bulk-paid" class="ghost">${t('list.bulk_paid')}</button>
       <select id="bulk-mail"><option value="">${t('list.bulk_mail')}</option>${Object.entries(templates).map(([k, tp]) => `<option value="${esc(k)}">${esc(tp.label || k)}</option>`).join('')}</select>
       <button id="bulk-pdf" class="ghost">${t('pdf.btn_sel')}</button>
+      <button id="bulk-pk-numbers" class="ghost">${t('pk.numbers')}</button>
+      <button id="bulk-pk-xlsx" class="ghost">${t('pk.xlsx')}</button>
+      <button id="bulk-pk-labels" class="ghost">${t('pk.labels')}</button>
       <button id="bulk-clear" class="link">${t('list.bulk_clear')}</button>
     </div>
     <div class="table-wrap"><table class="orders">
@@ -278,6 +288,13 @@ async function pageOrders() {
   $('#export').onclick = exportCsv;
   $('#export-pdf').onclick = () => exportPdf(filtered().map(o => o.id));
   $('#bulk-pdf').onclick = () => exportPdf([...state.selected]);
+  const shownIds = () => filtered().map(o => o.id);
+  $('#pk-numbers').onclick = () => packetaNumbers(shownIds());
+  $('#pk-xlsx').onclick = () => exportPacketaXlsx(shownIds());
+  $('#pk-labels').onclick = () => exportPacketaLabels(shownIds());
+  $('#bulk-pk-numbers').onclick = () => packetaNumbers([...state.selected]);
+  $('#bulk-pk-xlsx').onclick = () => exportPacketaXlsx([...state.selected]);
+  $('#bulk-pk-labels').onclick = () => exportPacketaLabels([...state.selected]);
   $('#check-all').onchange = e => { filtered().forEach(o => e.target.checked ? state.selected.add(o.id) : state.selected.delete(o.id)); drawRows(); };
   $('#bulk-clear').onclick = () => { state.selected.clear(); drawRows(); };
   $('#bulk-status').onchange = async e => {
@@ -347,6 +364,80 @@ async function exportPdf(ids) {
     const html = buildPdfHtml(orders, items, { t, fmtDate, shipLabel, payLabel, statusLabel });
     w.document.open(); w.document.write(html); w.document.close();
   } catch (e) { w.close(); toast(e.message, 'error'); }
+}
+
+// ---------------------------------------------------------------------
+// Packeta : saisie des N°, tableau Excel, étiquettes A5
+// ---------------------------------------------------------------------
+async function exportPacketaXlsx(ids) {
+  if (!ids.length) return toast(t('pdf.none'), 'error');
+  try {
+    const orders = await db.ordersFull(ids);
+    const bytes = buildXlsx(packetaRows(orders, { t, payLabel }), 'Packeta');
+    const nos = orders.map(o => o.order_no).filter(n => n != null);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `Adacta_Packeta_${nos.length ? `${Math.min(...nos)}-${Math.max(...nos)}_` : ''}${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    const missing = orders.filter(o => !o.tracking_number).length;
+    toast(t('pk.xlsx_done', { n: orders.length }) + (missing ? ' ' + t('pk.missing_nos', { n: missing }) : ''));
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function exportPacketaLabels(ids) {
+  if (!ids.length) return toast(t('pdf.none'), 'error');
+  const w = window.open('', '_blank');
+  if (!w) return toast(t('pdf.popup'), 'error');
+  w.document.write(`<p style="font:14px system-ui;padding:20px">${esc(t('pdf.loading'))}</p>`);
+  try {
+    const orders = await db.ordersFull(ids);
+    w.document.open(); w.document.write(buildLabelsHtml(orders, { t })); w.document.close();
+    const missing = orders.filter(o => !o.tracking_number).length;
+    if (missing) toast(t('pk.missing_nos', { n: missing }), 'error');
+  } catch (e) { w.close(); toast(e.message, 'error'); }
+}
+
+// Saisie rapide des N° Packeta pour plusieurs commandes (enregistrés comme N° de suivi)
+function packetaNumbers(ids) {
+  const list = state.orders.filter(o => ids.includes(o.id)).sort((a, b) => (a.order_no ?? 1e9) - (b.order_no ?? 1e9));
+  if (!list.length) return toast(t('pdf.none'), 'error');
+  const d = document.createElement('dialog');
+  d.className = 'wide pk-dlg';
+  d.innerHTML = `<form method="dialog">
+      <h2>${t('pk.numbers')}</h2>
+      <p class="small muted">${t('pk.numbers_help')}</p>
+      <div class="pk-list"><table><thead><tr><th>${t('col.no')}</th><th>${t('col.customer')}</th><th>${t('col.shipping')}</th><th>${t('pk.col.packeta')}</th></tr></thead>
+      <tbody>${list.map(o => `<tr data-id="${o.id}"><td class="no">${o.order_no ?? '—'}</td><td>${esc(o.customer_name || o.email)}</td>
+        <td class="small">${esc(shipLabel(o))}</td>
+        <td><input class="mono pk-in" value="${esc(o.tracking_number ?? '')}" placeholder="Z 123 4567 890" autocomplete="off"></td></tr>`).join('')}</tbody></table></div>
+      <div class="actions"><button class="ghost" value="cancel" formnovalidate>${t('dlg.cancel')}</button><button class="primary" value="save">${t('pk.save')}</button></div>
+    </form>`;
+  document.body.append(d);
+  const inputs = $$('.pk-in', d);
+  // Entrée (ex. lecteur de code-barres) → champ suivant
+  inputs.forEach((inp, k) => inp.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); (inputs[k + 1] || $('button.primary', d)).focus(); }
+  });
+  d.onclose = async () => {
+    const save = d.returnValue === 'save';
+    const changes = save ? $$('tr[data-id]', d).map(tr => {
+      const o = list.find(x => x.id === +tr.dataset.id), v = formatPacketa($('.pk-in', tr).value);
+      return v !== (o.tracking_number ?? '') ? { o, v } : null;
+    }).filter(Boolean) : [];
+    d.remove();
+    if (!changes.length) return;
+    await guard(async () => {
+      for (const { o, v } of changes) {
+        const patch = { tracking_number: v || null };
+        if (v && !o.carrier && guessCarrier(o.shipping_method) === 'packeta') patch.carrier = 'packeta';
+        await db.updateOrders([o.id], patch);
+      }
+    }, t('pk.saved', { n: changes.length })).catch(() => {});
+    pageOrders();
+  };
+  d.showModal();
+  (inputs.find(i => !i.value) || inputs[0]).focus();
 }
 
 function exportCsv() {
